@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Синтетическая форма</title></head>
+<body>
+  <h1>Реестр форм</h1>
+  <form id="search" onsubmit="return false">
+    <label for="role">Роль исполнителя</label>
+    <select id="role" name="role">
+      <option value="buh">Бухгалтер</option>
+      <option value="eco">Экономист</option>
+    </select>
+
+    <label for="form">Номер формы</label>
+    <input id="form" name="form_number" value="">
+
+    <label for="password">Пароль</label>
+    <input id="password" name="user_password" type="password" value="">
+
+    <label><input id="agree" type="checkbox" name="agree"> Согласен</label>
+  </form>
+
+  <table id="grid">
+    <thead><tr><th>Форма</th><th>Дата</th><th>Действие</th></tr></thead>
+    <tbody>
+      <tr><td>0503164</td><td>01.12.2026</td>
+          <td><button id="sign" type="button" onclick="document.getElementById('status').hidden = false">Подписать</button></td></tr>
+      <tr><td>0503164</td><td>02.12.2026</td>
+          <td><button type="button">Подписать</button></td></tr>
+    </tbody>
+  </table>
+
+  <p id="status" hidden>Подписано</p>
+  <iframe id="inner" src="inner.html" width="300" height="80"></iframe>
+</body>
+</html>
