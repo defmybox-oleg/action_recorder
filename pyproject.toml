@@ -12,6 +12,7 @@ dependencies = ["playwright>=1.50"]
 
 [project.optional-dependencies]
 desktop = ["pillow>=11"]
+exe = ["pyinstaller>=6.0"]
 
 [project.scripts]
 action-recorder = "action_recorder.cli:main"

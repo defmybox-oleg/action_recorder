@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -14,6 +15,25 @@ from .config import PROJECT_ROOT, Settings
 from .diagnostics import check_browser
 from .pack import pack_session
 from .session import RecorderSession
+
+
+def prepare_environment() -> None:
+    """Настроить вывод и путь к браузерам Playwright.
+
+    В exe stdout может быть None, а в консоли — cp866. Юникод из Playwright
+    (рамки, стрелки) не должен ронять программу.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    if os.name == "nt" and not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(Path(local) / "ms-playwright")
+
 
 
 def parse_params(items: list[str]) -> dict[str, str]:
@@ -105,8 +125,13 @@ def _make_settings(args: argparse.Namespace) -> Settings:
 
 
 def main(argv: list[str] | None = None) -> int:
+    prepare_environment()
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if not arguments:
+        # Двойной щелчок по exe — открываем окно, а не ошибку argparse.
+        arguments = ["gui"]
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     settings = _make_settings(args)
 
     if args.command == "version":

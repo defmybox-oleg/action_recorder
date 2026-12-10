@@ -7,9 +7,10 @@ import os
 import threading
 import time
 import tkinter as tk
+import traceback
 from contextlib import redirect_stdout
 from pathlib import Path
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from ..browser import BrowserSpec
 from ..config import Settings
@@ -46,9 +47,32 @@ def browser_spec(mode: str, target: str) -> BrowserSpec:
     return BrowserSpec(mode="bundled")
 
 
+def bundled_chromium_present() -> bool:
+    """Есть ли на этой машине Chromium, скачанный Playwright."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return False
+    root = Path(local) / "ms-playwright"
+    try:
+        return any(root.glob("chromium-*")) or any(root.glob("chromium_headless_shell-*"))
+    except OSError:
+        return False
+
+
 def _mmss(seconds: float) -> str:
     total = int(seconds)
     return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def write_crash(settings: Settings, text: str) -> Path | None:
+    """Сохранить traceback рядом с exe: в оконном режиме консоли нет."""
+    try:
+        settings.runtime_dir.mkdir(parents=True, exist_ok=True)
+        path = settings.runtime_dir / "last_error.txt"
+        path.write_text(text, encoding="utf-8")
+        return path
+    except OSError:
+        return None
 
 
 class Shell:
@@ -72,6 +96,7 @@ class Shell:
         self.status = tk.StringVar(value="Готово")
 
         self._build()
+        self.root.report_callback_exception = self._on_tk_error
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(200, self._tick)
 
@@ -105,7 +130,10 @@ class Shell:
         self.mode_box.grid(row=3, column=1, sticky="w", pady=2)
         self.mode_box.bind("<<ComboboxSelected>>", lambda _event: self._mode_changed())
         self.target_entry = ttk.Entry(frame, textvariable=self.target)
-        self.target_entry.grid(row=3, column=2, columnspan=2, sticky="ew", pady=2)
+        self.target_entry.grid(row=3, column=2, sticky="ew", pady=2)
+        self.browse_button = ttk.Button(frame, text="…", width=3, command=self._browse)
+        self.browse_button.grid(row=3, column=3, sticky="w", pady=2)
+        frame.columnconfigure(2, weight=1)
         self.mode_help = ttk.Label(frame, text=MODE_HELP["bundled"], foreground="#666")
         self.mode_help.grid(row=4, column=1, columnspan=3, sticky="w")
 
@@ -179,6 +207,10 @@ class Shell:
         self.log.grid(row=11, column=0, columnspan=4, sticky="nsew", pady=(4, 0))
         frame.rowconfigure(11, weight=1)
 
+        if not bundled_chromium_present():
+            self.mode.set("Внешний exe (Chromium-Gost)")
+            self._mode_changed()
+
     def _apply_topmost(self) -> None:
         try:
             self.root.attributes("-topmost", bool(self.topmost.get()))
@@ -196,6 +228,18 @@ class Shell:
         self.log.insert("end", text.rstrip() + "\n")
         self.log.see("end")
         self.log.configure(state="disabled")
+
+    def _browse(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Выбери браузер",
+            parent=self.root,
+            filetypes=[("Программа", "*.exe"), ("Все файлы", "*.*")],
+        )
+        if not path:
+            return
+        self.target.set(path)
+        self.mode.set("Внешний exe (Chromium-Gost)")
+        self._mode_changed()
 
     # --- запись ------------------------------------------------------------
 
@@ -405,6 +449,19 @@ class Shell:
             self.session.request_stop()
             self.session.join(10)
         self.root.destroy()
+
+    def _on_tk_error(self, exc_type, exc, tb) -> None:
+        """Ошибка в обработчике окна: показать и сохранить, иначе она пропадёт."""
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        path = write_crash(self.settings, text)
+        message = f"Ошибка: {exc}"
+        if path is not None:
+            message += f"\n\nПодробности: {path}"
+        try:
+            self._log(message)
+            messagebox.showerror("action_recorder", message, parent=self.root)
+        except Exception:
+            pass
 
 
 def run_gui(settings: Settings) -> int:

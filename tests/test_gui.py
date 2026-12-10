@@ -5,8 +5,9 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from action_recorder.gui.app import browser_spec
+from action_recorder.gui.app import browser_spec, bundled_chromium_present
 
 
 class BrowserSpecTest(unittest.TestCase):
@@ -39,6 +40,18 @@ class BrowserSpecTest(unittest.TestCase):
     def test_unknown_mode(self):
         with self.assertRaises(ValueError):
             browser_spec("firefox", "")
+
+
+class BundledChromiumTest(unittest.TestCase):
+    def test_absent(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
+            self.assertFalse(bundled_chromium_present())
+
+    def test_present(self):
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / "ms-playwright" / "chromium-1255").mkdir(parents=True)
+            with patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
+                self.assertTrue(bundled_chromium_present())
 
 
 @unittest.skipUnless(

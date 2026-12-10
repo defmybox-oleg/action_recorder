@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def _project_root() -> Path:
+    """Корень проекта: папка exe в сборке, корень репозитория при запуске из кода."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+PROJECT_ROOT = _project_root()
 
 # Имена, которые считаются секретными. Сравнение идёт по токенам,
 # а не по подстроке: "form_code" не секрет, "smsCode" — секрет.
