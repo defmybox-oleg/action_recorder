@@ -93,6 +93,7 @@ class BuildSessionTest(unittest.TestCase):
                     "comment": "роль Экономист",
                     "params": {"фамилия": "Иванов"},
                     "started_at": "2026-12-09T12:00:00",
+                    "start_url": "https://1c.example/registry",
                 },
                 ensure_ascii=False,
             ),

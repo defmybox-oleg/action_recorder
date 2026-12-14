@@ -73,6 +73,7 @@ class RecorderSession:
         self._browser: BrowserSession | None = None
         self._writer: SessionWriter | None = None
         self._session: SessionDir | None = None
+        self._page: Page | None = None
         self._worker: threading.Thread | None = None
         self._error: BaseException | None = None
         self._duration = 0.0
@@ -218,6 +219,7 @@ class RecorderSession:
             self._states = states
 
             page = browser.open(self._url)
+            self._page = page
             listener.attach(page)
             self._start_native(session)
             self._initial_state(page, listener, states)
@@ -266,8 +268,9 @@ class RecorderSession:
         if time.perf_counter() - listener.last_action_at < quiet:
             return
         claimed = listener.claim_pending()
-        settled = self._settle(page)
-        state = states.capture(page, settled=settled, race=listener.pending() > 0)
+        target = self._capture_page() or page
+        settled = self._settle(target)
+        state = states.capture(target, settled=settled, race=listener.pending() > 0)
         if claimed is not None:
             self._timeline(state, claimed[0], claimed[1], settled)
         self._observe_windows(state)
@@ -277,11 +280,23 @@ class RecorderSession:
         claimed = listener.claim_pending()
         if claimed is None:
             return
-        settled = self._settle(page)
-        state = states.capture(page, reason="final", settled=settled)
+        target = self._capture_page() or page
+        settled = self._settle(target)
+        state = states.capture(target, reason="final", settled=settled)
         self._timeline(state, claimed[0], claimed[1], settled)
         self._observe_windows(state)
         self._refresh_counts()
+
+    def _capture_page(self) -> Page | None:
+        """Вкладка, где было последнее действие; иначе — стартовая."""
+        page = self._listener.last_page if self._listener is not None else None
+        if page is not None:
+            try:
+                if not page.is_closed():
+                    return page
+            except Exception:
+                pass
+        return self._page
 
     def _refresh_counts(self) -> None:
         events = sum(self._listener.counts.values()) if self._listener else 0

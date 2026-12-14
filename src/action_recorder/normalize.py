@@ -116,7 +116,6 @@ def build_steps(
     pause_started: dict[str, Any] | None = None
     block_start: int | None = None
     seen_page = False
-    seen_navigation = False
 
     for event in events:
         kind = str(event.get("kind") or "")
@@ -178,12 +177,10 @@ def build_steps(
             continue
 
         if kind == "navigate":
-            if not seen_navigation and not steps:
-                # Первая навигация до любых действий — открытие стартовой
-                # страницы, а не действие человека.
-                seen_navigation = True
+            url = str(event.get("url") or data.get("url") or "")
+            if url.startswith("about:"):
+                # Пустая стартовая страница — не действие человека.
                 continue
-            seen_navigation = True
             previous = steps[-1] if steps else None
             gap = float(event.get("t_ms") or 0) - previous.t_ms if previous else 1e9
             if previous is not None and gap <= settings.nav_attach_ms and (
@@ -192,13 +189,7 @@ def build_steps(
                 previous.caused_navigation = True
                 previous.last_seq = seq
             else:
-                steps.append(
-                    _step(
-                        event,
-                        "navigate",
-                        input={"url": str(event.get("url") or data.get("url") or "")},
-                    )
-                )
+                steps.append(_step(event, "navigate", input={"url": url}))
             continue
 
         if kind == "submit":

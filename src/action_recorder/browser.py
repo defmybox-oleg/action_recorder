@@ -2,12 +2,115 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from types import TracebackType
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
 
 MODES = ("bundled", "exe", "cdp")
+
+GOST_MARKERS = ("gost", "chromium-gost", "chromium_gost")
+
+
+def _desktop_dirs() -> list[Path]:
+    """Все возможные папки рабочего стола, включая OneDrive и русское имя."""
+    home = Path.home()
+    roots = []
+    for base in (home, home / "OneDrive"):
+        for name in ("Desktop", "Рабочий стол"):
+            candidate = base / name
+            if candidate.is_dir():
+                roots.append(candidate)
+    return roots
+
+
+def _shortcut_target(shortcut: Path) -> Path | None:
+    """Разрешить ярлык Windows в путь через PowerShell."""
+    try:
+        result = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"(New-Object -ComObject WScript.Shell).CreateShortcut('{shortcut}').TargetPath",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    value = (result.stdout or "").strip()
+    if value and Path(value).is_file():
+        return Path(value)
+    return None
+
+
+def _search_gost(folder: Path, depth: int) -> Path | None:
+    """Найти chromium-gost.exe в папке, её ярлыке или подпапках."""
+    if depth < 0 or not folder.is_dir():
+        return None
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return None
+    inside_gost = any(marker in folder.name.lower() for marker in GOST_MARKERS)
+    for entry in entries:
+        if entry.is_file() and entry.suffix.lower() == ".exe":
+            name = entry.name.lower()
+            if any(marker in name for marker in GOST_MARKERS):
+                return entry
+            if inside_gost and name in {"chrome.exe", "chromium.exe", "browser.exe"}:
+                return entry
+    for entry in entries:
+        if entry.is_file() and entry.suffix.lower() == ".lnk":
+            name = entry.name.lower()
+            if any(marker in name for marker in GOST_MARKERS):
+                target = _shortcut_target(entry)
+                if target is not None:
+                    return target
+    for entry in entries:
+        if entry.is_dir():
+            found = _search_gost(entry, depth - 1)
+            if found is not None:
+                return found
+    return None
+
+
+def browser_file() -> Path:
+    """Файл, куда запоминается путь к браузеру."""
+    from .config import PROJECT_ROOT
+
+    return PROJECT_ROOT / "browser.txt"
+
+
+def save_browser_path(path: Path | str) -> None:
+    try:
+        browser_file().write_text(str(path), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def find_chromium_gost(roots: list[Path] | None = None, saved: bool = True) -> Path | None:
+    """Найти Chromium-Gost: сохранённый путь, ярлык или папку на рабочем столе."""
+    if saved:
+        path = browser_file()
+        if path.is_file():
+            try:
+                value = path.read_text(encoding="utf-8").strip().strip('"')
+            except OSError:
+                value = ""
+            if value and Path(value).is_file():
+                return Path(value)
+    search_roots = roots if roots is not None else _desktop_dirs()
+    for root in search_roots:
+        found = _search_gost(root, depth=4)
+        if found is not None:
+            return found
+    return None
+
 
 
 class BrowserError(RuntimeError):

@@ -77,6 +77,7 @@ def build_session(session_dir: Path, settings: Settings | None = None) -> dict[s
     session_meta = _session_meta(session_dir)
 
     steps, info = build_steps(events, settings)
+    _drop_start_navigation(steps, session_meta.get("start_url"))
     _attach_states(steps, timeline)
 
     step_dicts: list[dict[str, Any]] = []
@@ -192,6 +193,18 @@ def _state_texts(
         except OSError:
             continue
     return texts
+
+
+def _drop_start_navigation(steps: list[Step], start_url: str | None) -> None:
+    """Открытие стартового адреса — не действие человека."""
+    if not start_url or not steps:
+        return
+    first = steps[0]
+    if first.action != "navigate":
+        return
+    url = (first.input or {}).get("url")
+    if url and str(url) == str(start_url):
+        steps.pop(0)
 
 
 def _attach_states(steps: list[Step], timeline: list[dict[str, Any]]) -> None:

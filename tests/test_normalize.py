@@ -6,7 +6,7 @@ from action_recorder.config import Settings
 from action_recorder.normalize import build_steps
 
 
-def event(seq, kind, t_ms=0.0, page="p1", **data):
+def event(seq, kind, t_ms=0.0, page="p1", url="https://1c.example/", **data):
     return {
         "seq": seq,
         "kind": kind,
@@ -14,7 +14,7 @@ def event(seq, kind, t_ms=0.0, page="p1", **data):
         "t_ms": t_ms,
         "page": page,
         "frame": {"index": 0, "depth": 0, "path": []},
-        "url": "https://1c.example/",
+        "url": url,
         "title": "",
         "data": data,
     }
@@ -84,7 +84,7 @@ class BuildStepsTest(unittest.TestCase):
         steps, _ = self.build(
             [
                 event(1, "page_open", t_ms=0, url="about:blank"),
-                event(2, "navigate", t_ms=100),
+                event(2, "navigate", t_ms=100, url="about:blank"),
                 event(3, "navigate", t_ms=5000, url="https://1c.example/other"),
             ]
         )
@@ -272,11 +272,11 @@ class BuildStepsTest(unittest.TestCase):
         )
         self.assertEqual([step.action for step in steps], ["dialog", "download"])
 
-    def test_first_page_open_and_navigation_are_skipped(self):
+    def test_about_blank_is_skipped(self):
         steps, _ = self.build(
             [
                 event(1, "page_open", t_ms=0, url="about:blank"),
-                event(2, "navigate", t_ms=100),
+                event(2, "navigate", t_ms=100, url="about:blank"),
             ]
         )
         self.assertEqual(steps, [])
@@ -285,7 +285,7 @@ class BuildStepsTest(unittest.TestCase):
         steps, _ = self.build(
             [
                 event(1, "page_open", t_ms=0, url="about:blank"),
-                event(2, "navigate", t_ms=100),
+                event(2, "navigate", t_ms=100, url="about:blank"),
                 event(3, "click", t_ms=200, target=button(), control=button()),
                 event(4, "page_open", t_ms=700, page="p2", url="https://1c.example/sign"),
             ]

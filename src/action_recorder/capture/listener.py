@@ -162,6 +162,11 @@ class EventListener:
         """Момент создания слушателя: общая точка отсчёта t_ms."""
         return self._started
 
+    @property
+    def last_page(self) -> Page | None:
+        """Вкладка, где было последнее действие или переход."""
+        return self._last_page
+
     def claim_pending(self) -> tuple[int, int] | None:
         """Забрать диапазон seq, который попадёт в следующий снимок."""
         if not self._pending:
@@ -199,6 +204,7 @@ class EventListener:
             return
         if frame.parent_frame is not None:
             return
+        self._last_page = page
         self._record("navigate", page, frame, {"url": frame.url}, frame.url, "")
 
     def _on_new_page(self, page: Page) -> None:
